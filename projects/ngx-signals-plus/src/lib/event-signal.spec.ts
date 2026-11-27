@@ -5,16 +5,11 @@ import {
   Signal,
   WritableSignal,
   inject,
+  provideZonelessChangeDetection,
   signal,
   viewChild,
 } from '@angular/core';
-import {
-  ComponentFixture,
-  fakeAsync,
-  TestBed,
-  tick,
-  waitForAsync,
-} from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import {
   EventSignal,
   signalFromEvent,
@@ -26,9 +21,10 @@ const MOCK_EVENT_TYPE = 'mockEventType' as const;
 
 @Component({
   selector: 'test-component',
-  template: `@if(enableChild()) {
+  template: `@if (enableChild()) {
     <div #child></div>
-    }`,
+  }`,
+  standalone: false,
 })
 class TestComponent {
   eventSignal = signalFromEvent(MOCK_EVENT_TYPE);
@@ -42,11 +38,11 @@ class TestComponent {
   createEventSignalLazily<T extends Event, R = T>(
     options?: SignalFromEventOptions<T, R> & {
       type?: string | string[] | Signal<string | string[]>;
-    }
+    },
   ): EventSignal<R | undefined> {
     return signalFromEvent<T, R>(
       options?.type ?? MOCK_EVENT_TYPE,
-      options as any // any is used to avoid restrictions with provided R type and resultSelector function
+      options as any, // any is used to avoid restrictions with provided R type and resultSelector function
     );
   }
 }
@@ -59,13 +55,16 @@ describe('event-signal.ts', () => {
   let createEventSignalLazily: <T extends Event, R = T>(
     options?: SignalFromEventOptions<T, R> & {
       type?: string | string[] | Signal<string | string[]>;
-    }
+    },
   ) => EventSignal<R | undefined>;
   let child: Signal<ElementRef<HTMLElement> | undefined>;
   let enableChild: WritableSignal<boolean>;
   let mockEvent: Event;
 
-  beforeEach(waitForAsync(() => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
     fixture = TestBed.createComponent(TestComponent);
     component = fixture.componentInstance;
     eventSignal = component.eventSignal;
@@ -74,7 +73,7 @@ describe('event-signal.ts', () => {
     child = component.child;
     enableChild = component.enableChild;
     mockEvent = new Event(MOCK_EVENT_TYPE);
-  }));
+  });
 
   describe('signalFromEvent', () => {
     it('should create event signal', () => {
@@ -93,7 +92,7 @@ describe('event-signal.ts', () => {
       expect(() =>
         createEventSignalLazily({
           injector: undefined,
-        })
+        }),
       ).toThrow();
     });
 
@@ -101,7 +100,7 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
 
       eventSignal.attachActivator(true);
@@ -115,7 +114,7 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
 
       const lazyEventSignal = createEventSignalLazily({
@@ -132,12 +131,12 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerToElementRefSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       );
       const target = document.createElement('div');
       const addEventListenerToTargetSpy = spyOn(
         target,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
 
       const lazyEventSignal = createEventSignalLazily({
@@ -155,7 +154,7 @@ describe('event-signal.ts', () => {
     it('should use the defined signal target to add event listener instead of the component elementRef', () => {
       const addEventListenerToElementRefSpy = spyOn(
         fixture.nativeElement,
-        'addEventListener'
+        'addEventListener',
       );
 
       fixture.detectChanges();
@@ -166,7 +165,7 @@ describe('event-signal.ts', () => {
       }
       const addEventListenerToTargetSpy = spyOn(
         childComponent,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
 
       const lazyEventSignal = createEventSignalLazily({
@@ -181,10 +180,10 @@ describe('event-signal.ts', () => {
       expect(lazyEventSignal()).toBe(mockEvent);
     });
 
-    it('should use the defined signal target to add event listener if signal target is created after the the activator was attached', fakeAsync(() => {
+    it('should use the defined signal target to add event listener if signal target is created after the the activator was attached', async () => {
       const addEventListenerToElementRefSpy = spyOn(
         fixture.nativeElement,
-        'addEventListener'
+        'addEventListener',
       );
       enableChild.set(false);
 
@@ -196,8 +195,9 @@ describe('event-signal.ts', () => {
       });
 
       enableChild.set(true);
-      fixture.detectChanges();
-      tick();
+
+      TestBed.tick();
+      await zonelessTick();
 
       const childComponent = child()?.nativeElement as HTMLElement;
       expect(childComponent).toBeDefined();
@@ -205,9 +205,9 @@ describe('event-signal.ts', () => {
 
       expect(addEventListenerToElementRefSpy).not.toHaveBeenCalled();
       expect(lazyEventSignal()).toBe(mockEvent);
-    }));
+    });
 
-    it('should be able to get updates from a recreated child component', fakeAsync(() => {
+    it('should be able to get updates from a recreated child component', async () => {
       fixture.detectChanges();
 
       const lazyEventSignal = createEventSignalLazily({
@@ -223,17 +223,18 @@ describe('event-signal.ts', () => {
       expect(childComponent).not.toBeDefined();
 
       enableChild.set(true);
-      fixture.detectChanges();
-      tick();
+
+      TestBed.tick();
+      await zonelessTick();
 
       childComponent = child()?.nativeElement as HTMLElement;
       expect(childComponent).toBeDefined();
       childComponent.dispatchEvent(mockEvent);
 
       expect(lazyEventSignal()).toBe(mockEvent);
-    }));
+    });
 
-    it('should not get updates from a recreated child component if the event signal was deactivated in the meanwhile', fakeAsync(() => {
+    it('should not get updates from a recreated child component if the event signal was deactivated in the meanwhile', () => {
       fixture.detectChanges();
 
       const lazyEventSignal = createEventSignalLazily({
@@ -250,17 +251,17 @@ describe('event-signal.ts', () => {
 
       lazyEventSignal.deactivate();
       enableChild.set(true);
-      fixture.detectChanges();
-      tick();
+
+      TestBed.tick();
 
       childComponent = child()?.nativeElement as HTMLElement;
       expect(childComponent).toBeDefined();
       childComponent.dispatchEvent(mockEvent);
 
       expect(lazyEventSignal()).toBe(undefined);
-    }));
+    });
 
-    it('should be able to get updates from new element if the target changes but not get update from the previous element', fakeAsync(() => {
+    it('should be able to get updates from new element if the target changes but not get update from the previous element', () => {
       const firstElement = document.createElement('div');
       const targetSignal = signal<ElementRef>({
         nativeElement: firstElement,
@@ -274,7 +275,7 @@ describe('event-signal.ts', () => {
         activate: true,
       });
 
-      tick();
+      TestBed.tick();
 
       firstElement.dispatchEvent(mockEvent);
 
@@ -285,7 +286,7 @@ describe('event-signal.ts', () => {
         nativeElement: secondElement,
       });
 
-      tick();
+      TestBed.tick();
 
       const newEvent = new Event(MOCK_EVENT_TYPE);
       secondElement.dispatchEvent(newEvent);
@@ -293,10 +294,10 @@ describe('event-signal.ts', () => {
       const ignoredEvent = new Event(MOCK_EVENT_TYPE);
       firstElement.dispatchEvent(ignoredEvent);
 
-      expect(lazyEventSignal()).toBe(newEvent);
-    }));
+      expect(lazyEventSignal()).toEqual(newEvent);
+    });
 
-    it('should not get updates anymore from the first target after the target signal new value is undefined', fakeAsync(() => {
+    it('should not get updates anymore from the first target after the target signal new value is undefined', () => {
       const firstElement = document.createElement('div');
       const targetSignal = signal<ElementRef>({
         nativeElement: firstElement,
@@ -310,7 +311,7 @@ describe('event-signal.ts', () => {
         activate: true,
       });
 
-      tick();
+      TestBed.tick();
 
       firstElement.dispatchEvent(mockEvent);
 
@@ -321,15 +322,15 @@ describe('event-signal.ts', () => {
         nativeElement: secondElement,
       });
 
-      tick();
+      TestBed.tick();
 
       const ignoredEvent = new Event(MOCK_EVENT_TYPE);
       firstElement.dispatchEvent(ignoredEvent);
 
-      expect(lazyEventSignal()).toBe(mockEvent);
-    }));
+      expect(lazyEventSignal()).toEqual(mockEvent);
+    });
 
-    it('should get updates for only the latest event name/type', fakeAsync(() => {
+    it('should get updates for only the latest event name/type', () => {
       const eventName = signal<string>(MOCK_EVENT_TYPE);
       const componentNativeElement = fixture.nativeElement as HTMLElement;
 
@@ -349,14 +350,14 @@ describe('event-signal.ts', () => {
       const anotherEvent = new Event(anotherEventName);
       eventName.set(anotherEventName);
 
-      tick();
+      TestBed.tick();
 
       componentNativeElement.dispatchEvent(anotherEvent);
 
-      expect(lazyEventSignal()).toBe(anotherEvent);
-    }));
+      expect(lazyEventSignal()).toEqual(anotherEvent);
+    });
 
-    it('should get updates from all the event names/types', fakeAsync(() => {
+    it('should get updates from all the event names/types', () => {
       const anotherEventName = 'anotherEventName';
       const componentNativeElement = fixture.nativeElement as HTMLElement;
 
@@ -374,7 +375,7 @@ describe('event-signal.ts', () => {
 
       const anotherEvent = new Event(anotherEventName);
 
-      tick();
+      TestBed.tick();
 
       componentNativeElement.dispatchEvent(anotherEvent);
 
@@ -383,9 +384,9 @@ describe('event-signal.ts', () => {
       componentNativeElement.dispatchEvent(new Event('ignored'));
 
       expect(lazyEventSignal()).toBe(anotherEvent);
-    }));
+    });
 
-    it('should not get updates from any of the event names/types after the activator was deactivated', fakeAsync(() => {
+    it('should not get updates from any of the event names/types after the activator was deactivated', () => {
       const anotherEventName = 'anotherEventName';
       const componentNativeElement = fixture.nativeElement as HTMLElement;
 
@@ -405,14 +406,14 @@ describe('event-signal.ts', () => {
 
       const anotherEvent = new Event(anotherEventName);
 
-      tick();
+      TestBed.tick();
 
       componentNativeElement.dispatchEvent(anotherEvent);
 
       expect(lazyEventSignal()).toBe(undefined);
-    }));
+    });
 
-    it('should get updates for only the latest event name/type and latest elementRef', fakeAsync(() => {
+    it('should get updates for only the latest event name/type and latest elementRef', () => {
       const firstElement = document.createElement('div');
       spyOn(firstElement, 'removeEventListener').and.callThrough();
       const targetSignal = signal<ElementRef>({
@@ -442,20 +443,20 @@ describe('event-signal.ts', () => {
         nativeElement: secondElement,
       });
 
-      tick();
+      fixture.detectChanges();
 
       const ignoredEvent = new Event(anotherEvent.type);
       secondElement.dispatchEvent(anotherEvent);
       secondElement.dispatchEvent(mockEvent);
       firstElement.dispatchEvent(ignoredEvent);
 
-      expect(lazyEventSignal()).toBe(anotherEvent);
+      expect(lazyEventSignal()).toEqual(anotherEvent);
       // even if two inputs changed, remove of the event listener should not happen unnecessarily.
       expect(firstElement.removeEventListener).toHaveBeenCalledTimes(1);
       expect(secondElement.removeEventListener).not.toHaveBeenCalled();
-    }));
+    });
 
-    it('should call the tap function on every event', fakeAsync(() => {
+    it('should call the tap function on every event', async () => {
       let lastEvent: Event | undefined = undefined;
       const tap = (event: Event) => {
         lastEvent = event;
@@ -489,7 +490,9 @@ describe('event-signal.ts', () => {
         nativeElement: secondElement,
       });
 
-      tick();
+      fixture.detectChanges();
+      TestBed.tick();
+      await zonelessTick();
 
       const ignoredEvent = new Event(anotherEvent.type);
       secondElement.dispatchEvent(anotherEvent);
@@ -497,9 +500,9 @@ describe('event-signal.ts', () => {
       firstElement.dispatchEvent(ignoredEvent);
 
       expect(lastEvent!).toBe(anotherEvent);
-    }));
+    });
 
-    it('should transform the value with the resultSelector on every event', fakeAsync(() => {
+    it('should transform the value with the resultSelector on every event', async () => {
       const resultSelector = (event: Event) => {
         return event.type;
       };
@@ -531,15 +534,17 @@ describe('event-signal.ts', () => {
         nativeElement: secondElement,
       });
 
-      tick();
+      fixture.detectChanges();
+      TestBed.tick();
+      await zonelessTick();
 
       const ignoredEvent = new Event(anotherEvent.type);
       secondElement.dispatchEvent(anotherEvent);
       secondElement.dispatchEvent(mockEvent);
       firstElement.dispatchEvent(ignoredEvent);
 
-      expect(eventSignal()).toBe(anotherEventName);
-    }));
+      expect(eventSignal()).toEqual(anotherEventName);
+    });
   });
 
   describe('attachActivator/deactivate', () => {
@@ -547,7 +552,7 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
 
       const ignoredEvent = new Event(mockEvent.type);
@@ -567,7 +572,7 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
 
       eventSignal.attachActivator(true);
@@ -587,7 +592,7 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
       const activatorSignal = signal(false);
 
@@ -624,11 +629,11 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
       const removeEventListenerSpy = spyOn(
         componentNativeElement,
-        'removeEventListener'
+        'removeEventListener',
       ).and.callThrough();
       const activatorSignal = signal(false);
 
@@ -667,7 +672,7 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
       const activatorSource = new Subject<boolean>();
 
@@ -701,11 +706,11 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
       const removeEventListenerSpy = spyOn(
         componentNativeElement,
-        'removeEventListener'
+        'removeEventListener',
       ).and.callThrough();
       const activatorSource = new Subject<boolean>();
 
@@ -741,11 +746,11 @@ describe('event-signal.ts', () => {
       const componentNativeElement = fixture.nativeElement as HTMLElement;
       const addEventListenerSpy = spyOn(
         componentNativeElement,
-        'addEventListener'
+        'addEventListener',
       ).and.callThrough();
       const removeEventListenerSpy = spyOn(
         componentNativeElement,
-        'removeEventListener'
+        'removeEventListener',
       ).and.callThrough();
       const activatorSignal = signal(true);
 
@@ -783,3 +788,7 @@ describe('event-signal.ts', () => {
     });
   });
 });
+
+async function zonelessTick(): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+}

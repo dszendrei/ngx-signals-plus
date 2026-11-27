@@ -3,6 +3,7 @@ import {
   inject,
   Injectable,
   InjectionToken,
+  provideZonelessChangeDetection,
   signal,
 } from '@angular/core';
 import {
@@ -68,6 +69,12 @@ function createFakeMockLibrary(): FakeMockLibrary {
 
 describe('createSignalStoreMock', () => {
   let exampleStore: ReturnType<typeof createSignalStore>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+  });
 
   const resetTestRunnerGlobals = () => {
     testRunnerGlobals.vi = undefined;

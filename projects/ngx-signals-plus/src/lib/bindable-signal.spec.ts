@@ -1,9 +1,20 @@
-import { DestroyRef, Injector, signal } from '@angular/core';
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import {
+  DestroyRef,
+  Injector,
+  provideZonelessChangeDetection,
+  signal,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { BehaviorSubject, Observable, Subject, take, takeUntil } from 'rxjs';
 import { bindable } from './bindable-signal';
 
 describe('bindable-signal.ts', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+  });
+
   describe('bindable', () => {
     it('should update the bindable signal if the updater observable has been emitted', () => {
       const newValue = 'newValue';
@@ -22,7 +33,7 @@ describe('bindable-signal.ts', () => {
       expect(bindableSignal()).toBe(anotherValue);
     });
 
-    it('should update the bindable signal if the updater signal has been emitted', fakeAsync(() => {
+    it('should update the bindable signal if the updater signal has been emitted', () => {
       const newValue = 'newValue';
       const updaterSignal = signal(newValue);
       const bindableSignal = TestBed.runInInjectionContext(() =>
@@ -30,16 +41,16 @@ describe('bindable-signal.ts', () => {
       );
 
       bindableSignal.bindTo(updaterSignal);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
 
       const anotherValue = 'anotherValue';
       updaterSignal.set(anotherValue);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(anotherValue);
-    }));
+    });
 
     it('should require injection context if injector or destroyRef is not provided and manualCleanup is false', () => {
       expect(() => bindable('initialValue')).toThrow();
@@ -98,16 +109,16 @@ describe('bindable-signal.ts', () => {
       expect(() => bindableSignal.bindTo(signal('newValue'))).toThrow();
     });
 
-    it('bindTo should not throw if injector was provided, it is binding to a signal and the bindable signal was created outside of injection context', fakeAsync(() => {
+    it('bindTo should not throw if injector was provided, it is binding to a signal and the bindable signal was created outside of injection context', () => {
       const newValue = 'newValue';
       const injector = TestBed.inject(Injector);
       const bindableSignal = bindable('initialValue', { injector });
 
       bindableSignal.bindTo(signal(newValue));
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
-    }));
+    });
 
     it('should stop updating the bindable signal from an observable if the DestroyRef onDestroy callback was called', () => {
       const destroyRef = TestBed.inject(DestroyRef);
@@ -226,7 +237,7 @@ describe('bindable-signal.ts', () => {
       expect(newTeardown).toHaveBeenCalledTimes(1);
     });
 
-    it('should stop updating the bindable signal from a signal if the injected DestroyRef onDestroy callback was called', fakeAsync(() => {
+    it('should stop updating the bindable signal from a signal if the injected DestroyRef onDestroy callback was called', () => {
       const injector = TestBed.inject(Injector);
       const destroyRef = TestBed.inject(DestroyRef);
       const onDestroyHooks: (() => void)[] = [];
@@ -236,17 +247,17 @@ describe('bindable-signal.ts', () => {
       const bindableSignal = bindable('initialValue', { injector });
 
       bindableSignal.bindTo(upadterSignal);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
 
       onDestroyHooks.forEach((destroy) => destroy());
       const anotherValue = 'anotherValue';
       upadterSignal.set(anotherValue);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
-    }));
+    });
 
     it('should stop updating the bindable signal from an observable if unbind() was called', () => {
       const newValue = 'newValue';
@@ -266,7 +277,7 @@ describe('bindable-signal.ts', () => {
       expect(bindableSignal()).toBe(newValue);
     });
 
-    it('should stop updating the bindable signal from a signal if unbind() was called', fakeAsync(() => {
+    it('should stop updating the bindable signal from a signal if unbind() was called', () => {
       const newValue = 'newValue';
       const upadterSignal = signal(newValue);
       const bindableSignal = TestBed.runInInjectionContext(() =>
@@ -274,17 +285,17 @@ describe('bindable-signal.ts', () => {
       );
 
       bindableSignal.bindTo(upadterSignal);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
 
       bindableSignal.unbind();
       const anotherValue = 'anotherValue';
       upadterSignal.set(anotherValue);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
-    }));
+    });
 
     it('should only update from the latest bound observable', () => {
       const newValue = 'newValue';
@@ -315,7 +326,7 @@ describe('bindable-signal.ts', () => {
       expect(bindableSignal()).toBe(latestValue);
     });
 
-    it('should only update from the latest bound signal', fakeAsync(() => {
+    it('should only update from the latest bound signal', () => {
       const newValue = 'newValue';
       const updaterSignal = signal(newValue);
       const bindableSignal = TestBed.runInInjectionContext(() =>
@@ -323,7 +334,7 @@ describe('bindable-signal.ts', () => {
       );
 
       bindableSignal.bindTo(updaterSignal);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
 
@@ -332,23 +343,23 @@ describe('bindable-signal.ts', () => {
       const newAnotherValue = 'newAnotherValue';
       const newUpdaterSignal = signal(newAnotherValue);
       bindableSignal.bindTo(newUpdaterSignal);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newAnotherValue);
 
       updaterSignal.set(anotherValue);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newAnotherValue);
 
       const latestValue = 'latestValue';
       newUpdaterSignal.set(latestValue);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(latestValue);
-    }));
+    });
 
-    it('should be able to bind to a signal after it was unbound from an observable', fakeAsync(() => {
+    it('should be able to bind to a signal after it was unbound from an observable', () => {
       const newValue = 'newValue';
       const updaterSource = new BehaviorSubject(newValue);
       const bindableSignal = TestBed.runInInjectionContext(() =>
@@ -364,17 +375,17 @@ describe('bindable-signal.ts', () => {
       const newAnotherValue = 'newAnotherValue';
       const newUpdaterSignal = signal(newAnotherValue);
       bindableSignal.bindTo(newUpdaterSignal);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newAnotherValue);
 
       updaterSource.next(anotherValue);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newAnotherValue);
-    }));
+    });
 
-    it('should be able to bind to an observable after it was unbound from a signal', fakeAsync(() => {
+    it('should be able to bind to an observable after it was unbound from a signal', () => {
       const newValue = 'newValue';
       const updaterSignal = signal(newValue);
       const bindableSignal = TestBed.runInInjectionContext(() =>
@@ -382,7 +393,7 @@ describe('bindable-signal.ts', () => {
       );
 
       bindableSignal.bindTo(updaterSignal);
-      tick();
+      TestBed.tick();
 
       expect(bindableSignal()).toBe(newValue);
 
@@ -397,7 +408,7 @@ describe('bindable-signal.ts', () => {
       updaterSignal.set(anotherValue);
 
       expect(bindableSignal()).toBe(newAnotherValue);
-    }));
+    });
 
     it('should not throw if unbind() was called on a terminated observable source', () => {
       const newValue = 'newValue';

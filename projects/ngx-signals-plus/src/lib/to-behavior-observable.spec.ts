@@ -1,5 +1,10 @@
-import { DestroyRef, Injector, signal } from '@angular/core';
-import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import {
+  DestroyRef,
+  Injector,
+  provideZonelessChangeDetection,
+  signal,
+} from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { toBehaviorObservable } from './to-behavior-observable';
 
 describe('toBehaviorObservable', () => {
@@ -9,11 +14,13 @@ describe('toBehaviorObservable', () => {
   let injector: Injector;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
     injector = TestBed.inject(Injector);
   });
 
-  it('should create an observable that emits the signal value', fakeAsync(() => {
+  it('should create an observable that emits the signal value', () => {
     const signalSpy = signal(INITIAL_VALUE);
     const observable = toBehaviorObservable(signalSpy, {
       injector,
@@ -28,12 +35,12 @@ describe('toBehaviorObservable', () => {
 
     expect(emittedValue).toBe(INITIAL_VALUE);
 
-    tick();
+    TestBed.tick();
 
     expect(counter).toBe(1);
-  }));
+  });
 
-  it('should emit new values when the signal is updated', fakeAsync(() => {
+  it('should emit new values when the signal is updated', () => {
     const signalSpy = signal(INITIAL_VALUE);
     const observable = toBehaviorObservable(signalSpy, {
       injector,
@@ -49,16 +56,16 @@ describe('toBehaviorObservable', () => {
     expect(counter).toBe(1);
 
     signalSpy.set(NEW_VALUE);
-    tick();
+    TestBed.tick();
 
     expect(emittedValue).toBe(NEW_VALUE);
 
-    tick();
+    TestBed.tick();
 
     expect(counter).toBe(2);
-  }));
+  });
 
-  it('should not affect other observables from the same signal', fakeAsync(() => {
+  it('should not affect other observables from the same signal', () => {
     const signalSpy = signal(INITIAL_VALUE);
     const observable = toBehaviorObservable(signalSpy, {
       injector,
@@ -85,18 +92,18 @@ describe('toBehaviorObservable', () => {
     expect(counter2).toBe(1);
 
     signalSpy.set(NEW_VALUE);
-    tick();
+    TestBed.tick();
 
     expect(emittedValue).toBe(NEW_VALUE);
     expect(emittedValue2).toBe(NEW_VALUE);
 
-    tick();
+    TestBed.tick();
 
     expect(counter).toBe(2);
     expect(counter2).toBe(2);
-  }));
+  });
 
-  it('should not affect other subscriptions from the same observable', fakeAsync(() => {
+  it('should not affect other subscriptions from the same observable', () => {
     const signalSpy = signal(INITIAL_VALUE);
     const observable = toBehaviorObservable(signalSpy, {
       injector,
@@ -120,18 +127,18 @@ describe('toBehaviorObservable', () => {
     expect(counter2).toBe(1);
 
     signalSpy.set(NEW_VALUE);
-    tick();
+    TestBed.tick();
 
     expect(emittedValue).toBe(NEW_VALUE);
     expect(emittedValue2).toBe(NEW_VALUE);
 
-    tick();
+    TestBed.tick();
 
     expect(counter).toBe(2);
     expect(counter2).toBe(2);
-  }));
+  });
 
-  it('should still emit after terminating the subscription and resubscribing', fakeAsync(() => {
+  it('should still emit after terminating the subscription and resubscribing', () => {
     const signalSpy = signal(INITIAL_VALUE);
     const observable = toBehaviorObservable(signalSpy, {
       injector,
@@ -155,21 +162,21 @@ describe('toBehaviorObservable', () => {
       counter++;
     });
     expect(emittedValue).toBe(NEW_VALUE);
-    tick();
+    TestBed.tick();
 
     expect(counter).toBe(1);
 
     signalSpy.set(NEWEST_VALUE);
-    tick();
+    TestBed.tick();
 
     expect(emittedValue).toBe(NEWEST_VALUE);
 
-    tick();
+    TestBed.tick();
 
     expect(counter).toBe(2);
-  }));
+  });
 
-  it('should not emit anymore once the destroyRef called the destroy callbacks', fakeAsync(() => {
+  it('should not emit anymore once the destroyRef called the destroy callbacks', () => {
     const destroyRef = TestBed.inject(DestroyRef);
     const onDestroyHooks: (() => void)[] = [];
     collectMockDestroyRefCallbacks(destroyRef, onDestroyHooks);
@@ -186,25 +193,25 @@ describe('toBehaviorObservable', () => {
     });
 
     signalSpy.set(NEW_VALUE);
-    tick();
+    TestBed.tick();
 
     expect(emittedValue).toBe(NEW_VALUE);
     expect(counter).toBe(2);
 
     onDestroyHooks.forEach((destroy) => destroy());
 
-    tick();
+    TestBed.tick();
     signalSpy.set(NEWEST_VALUE);
-    tick();
+    TestBed.tick();
 
     expect(emittedValue).toBe(NEW_VALUE);
     expect(counter).toBe(2);
-  }));
+  });
 });
 
 function collectMockDestroyRefCallbacks(
   mockDestroyRef: DestroyRef,
-  onDestroyHooks: (() => void)[]
+  onDestroyHooks: (() => void)[],
 ) {
   spyOn(mockDestroyRef, 'onDestroy').and.callFake((fn) => {
     onDestroyHooks.push(fn);

@@ -1,9 +1,15 @@
-import { DestroyRef } from '@angular/core';
+import { DestroyRef, provideZonelessChangeDetection } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { signalStore, withState } from '@ngrx/signals';
 import { DISABLE_HOOKS, withOptionalHooks } from './with-optional-hooks';
 
 describe('withOptionalHooks', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+  });
+
   it('should create a signal store with state', (done) => {
     let storeInstance: InstanceType<typeof exampleStore>;
     const exampleStore = createSignalStore(() => ({}));

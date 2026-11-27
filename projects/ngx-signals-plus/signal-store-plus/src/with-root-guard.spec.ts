@@ -4,12 +4,19 @@ import {
   createNgModule,
   inject,
   NgModule,
+  provideZonelessChangeDetection,
 } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { signalStore, withState } from '@ngrx/signals';
 import { withRootGuard } from './with-root-guard';
 
 describe('withRootGuard', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideZonelessChangeDetection()],
+    });
+  });
+
   it('should create a signal store with state', (done) => {
     let exampleStore: ReturnType<typeof createSignalStore>;
     let storeInstance: InstanceType<typeof exampleStore>;
