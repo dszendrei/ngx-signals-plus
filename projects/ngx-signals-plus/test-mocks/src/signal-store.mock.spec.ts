@@ -12,10 +12,12 @@ import {
   signalStoreFeature,
   withComputed,
   withMethods,
+  withProps,
   withState,
 } from '@ngrx/signals';
 import { withEntities } from '@ngrx/signals/entities';
 import {
+  MockPropertyOverrides,
   MockSelectorOverrides,
   MockSignalStore,
   createSignalStoreMock,
@@ -25,6 +27,7 @@ import {
   withRootGuard,
   withOptionalHooks,
 } from '../../signal-store-plus/public-api';
+import { of } from 'rxjs';
 
 const initialInjectedState = {
   featureString: 'initial',
@@ -125,6 +128,9 @@ describe('createSignalStoreMock', () => {
     // Entity manager store feature methods are mocked
     expect(typeof mock.addEntity).toBe('function');
     expect(typeof mock.removeEntity).toBe('function');
+
+    // Props are inherited
+    expect(typeof mock.anObservable.subscribe).toBe('function');
   });
 
   it('should inherit the initial values', (done) => {
@@ -148,10 +154,10 @@ describe('createSignalStoreMock', () => {
       expect(mock.featureString()).toBe(storeInstance.featureString());
       expect(mock.featureNumber()).toBe(storeInstance.featureNumber());
       expect(mock.isFeatureStringEmpty()).toBe(
-        storeInstance.isFeatureStringEmpty()
+        storeInstance.isFeatureStringEmpty(),
       );
       expect(mock.isFeatureNumberPositive()).toBe(
-        storeInstance.isFeatureNumberPositive()
+        storeInstance.isFeatureNumberPositive(),
       );
 
       // Entity manager store feature selectors are empty initially
@@ -159,6 +165,44 @@ describe('createSignalStoreMock', () => {
       expect(mock.entityMap()).toEqual({});
       done();
     });
+  });
+
+  it('should inherit and override properties', () => {
+    const dependency = new TestService();
+    const mock = createSignalStoreMock(exampleStore, {
+      providers: [
+        INJECTED_STATE,
+        { provide: TestService, useFactory: () => dependency },
+      ],
+    });
+    const inheritedValues: number[] = [];
+    mock.anObservable.subscribe((value) => inheritedValues.push(value));
+
+    expect(inheritedValues).toEqual([1, 2, 3]);
+    expect(mock.aDependency).toBe(dependency);
+
+    const observableOverride = of(4, 5);
+    const propertyOverrides = {
+      anObservable: observableOverride,
+    } satisfies MockPropertyOverrides<MockSignalStore<typeof exampleStore>>;
+
+    const overriddenMock = createSignalStoreMock(exampleStore, {
+      overrideProperties: propertyOverrides,
+      providers: [
+        INJECTED_STATE,
+        { provide: TestService, useFactory: () => dependency },
+      ],
+    });
+    expect(overriddenMock.anObservable).toBe(observableOverride);
+
+    const overriddenWithoutInitialValues = createSignalStoreMock(exampleStore, {
+      overrideProperties: propertyOverrides,
+      withoutInitialValues: true,
+    });
+    expect(overriddenWithoutInitialValues.anObservable).toBe(
+      observableOverride,
+    );
+    expect(overriddenWithoutInitialValues.aDependency).not.toBe(dependency);
   });
 
   it('should create jest method mocks if jest is available', () => {
@@ -317,9 +361,7 @@ describe('createSignalStoreMock', () => {
         1: entity,
       });
 
-      const selectorOverrides: MockSelectorOverrides<
-        MockSignalStore<typeof exampleStore>
-      > = {
+      const selectorOverrides = {
         status: statusOverride,
         count: countOverride,
         double: doubleOverride,
@@ -330,7 +372,7 @@ describe('createSignalStoreMock', () => {
         isFeatureStringEmpty: isFeatureStringEmptyOverride,
         entities: entitiesOverride,
         entityMap: entityMapOverride,
-      };
+      } satisfies MockSelectorOverrides<MockSignalStore<typeof exampleStore>>;
 
       const mock = createSignalStoreMock(exampleStore, {
         overrideSelectors: selectorOverrides,
@@ -347,7 +389,7 @@ describe('createSignalStoreMock', () => {
       expect(mock.featureNumber()).toBe(featureNumberOverride());
       expect(mock.featureString()).toBe(featureStringOverride());
       expect(mock.isFeatureNumberPositive()).toBe(
-        isFeatureNumberPositiveOverride()
+        isFeatureNumberPositiveOverride(),
       );
       expect(mock.isFeatureStringEmpty()).toBe(isFeatureStringEmptyOverride());
 
@@ -488,8 +530,12 @@ function createSignalStore(preventOnInitThrow = false) {
         testService.increment();
       }, // irrelevant since it will be mocked,
     })),
+    withProps((store, testService = inject(TestService)) => ({
+      anObservable: of(1, 2, 3),
+      aDependency: testService,
+    })),
     withSignalStoreFeature(),
-    withEntityManagerStoreFeature()
+    withEntityManagerStoreFeature(),
   );
 }
 
@@ -503,7 +549,7 @@ function withSignalStoreFeature() {
     withMethods(() => ({
       setFeatureString: (v: string) => {}, // irrelevant since it will be mocked,
       incrementFeatureNumber: () => {}, // irrelevant since it will be mocked,
-    }))
+    })),
   );
 }
 
@@ -517,6 +563,6 @@ function withEntityManagerStoreFeature() {
     withMethods(() => ({
       addEntity: (id: number, name: string) => {}, // irrelevant since it will be mocked,
       removeEntity: (id: number) => {}, // irrelevant since it will be mocked,
-    }))
+    })),
   );
 }

@@ -15,7 +15,7 @@ Originally designed as a replacement for Angular's toSignal, it can also be used
   imports: [],
   template: `
     @for (comp of subComponents(); track $index) {
-    <div>...</div>
+      <div>...</div>
     }
   `,
 })
@@ -60,9 +60,9 @@ export class ChildComponent {}
   template: `
     <h1>Hello, Event Signal Fan Club</h1>
     @if (enableViewChild()) {
-    <div>
-      <app-child [style]="dragCoordinates()"></app-child>
-    </div>
+      <div>
+        <app-child [style]="dragCoordinates()"></app-child>
+      </div>
     }
   `,
 })
@@ -146,15 +146,16 @@ What it does:
     expose a read-only DeepSignal as how the real store would.
     This keeps dependency tracking so updates propagate.
 7.  Attaches method overrides (overrideMethods) as supplied mock instances to mock the withMethods functions.
-8.  Auto-mocks any remaining functions (that are not signals).
+8.  Copies plain properties from the store, including properties added by withProps, and applies overrideProperties.
+9.  Auto-mocks any remaining functions (that are not signals).
     - Uses the `methodMockFactory` option if provided (e.g. `() => vi.fn()`).
     - Otherwise detects availability of (in order of priority) vi.fn() (Vitest with `globals: true`), jest.fn() or jasmine.createSpy().
     - If none is available, creates a no-op stub: () => {}.
-9.  Returns the composite object typed as MockSignalStore<T> (original instance shape minus STATE_SOURCE).
-10. Supports additional providers to be injected in the withState factory function in case the withState is resolved with an injected factory function. You can use the InjectionToken directly or a provider with the useFactory.
-11. Mocks ApplicationRef to return the mocked Injector so that `withRootGuard` assumes the store is provided in root.
-12. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
-13. Supports a `withoutInitialValues` option to skip calling the store constructor entirely (in case the mocked dependencies are causing issues).
+10. Returns the composite object typed as MockSignalStore<T> (original instance shape minus STATE_SOURCE).
+11. Supports additional providers to be injected in the withState factory function in case the withState is resolved with an injected factory function. You can use the InjectionToken directly or a provider with the useFactory.
+12. Mocks ApplicationRef to return the mocked Injector so that `withRootGuard` assumes the store is provided in root.
+13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
+14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method.
 
 Why deepComputed?
 
@@ -164,7 +165,8 @@ Why deepComputed?
 
 Typing details:
 
-- MockSelectorOverrides<T>: only non-method keys (selectors/state slices). Use `deepComputed` for complex objects.
+- MockSelectorOverrides<T>: signal-valued keys (selectors/state slices). Use `deepComputed` for complex objects.
+- MockPropertyOverrides<T>: plain, non-signal and non-method properties, including values from `withProps`.
 - MockMethodOverrides<T>: only method keys, each replaced by a provided jasmine, jest or vitest mock.
 
 ⚠️ **Important Limitations:**
@@ -173,6 +175,7 @@ Typing details:
 - When the withComputed method contains dependency injection, the injected service is replaced by an empty object due to the mocked injector. In this case, you have two options:
   - Mock the service manually and provide it in the providers array of createSignalStoreMock.
   - Or use the safer withoutInitialValues option, which ensures that the signal store constructor is not called.
+- With `withoutInitialValues`, properties from `withProps` are not created or injected. Since properties cannot be distinguished from methods without running the constructor, unoverridden properties are auto-mocked as methods too. Provide needed properties explicitly with `overrideProperties`.
 
 Typical usage:
 
@@ -241,7 +244,7 @@ Using Vitest (e.g. Angular's `@angular/build:unit-test` builder):
 - Without Vitest globals, pass a `methodMockFactory` (also usable to customize the mocks for any other test runner):
 
 ```ts
-import { vi } from 'vitest';
+import { vi } from "vitest";
 
 const store = createSignalStoreMock(MyStore, {
   methodMockFactory: () => vi.fn(),
@@ -290,6 +293,6 @@ return signalStore(
   withRootGuard(),
   withState({
     count: 1,
-  })
+  }),
 );
 ```

@@ -41,12 +41,21 @@ type MethodKeys<T> = {
     : never;
 }[keyof T];
 
-type SelectorKeys<T> = Exclude<keyof T, MethodKeys<T>>;
+type SelectorKeys<T> = {
+  [K in keyof T]: T[K] extends Signal<unknown> ? K : never;
+}[keyof T];
+
+type PropertyKeys<T> = Exclude<keyof T, MethodKeys<T> | SelectorKeys<T>>;
 
 /**
  * A utility type to extract the selectors of a signal store.
  */
 export type MockSelectorOverrides<T> = Partial<Pick<T, SelectorKeys<T>>>;
+
+/**
+ * A utility type to extract the plain properties of a signal store.
+ */
+export type MockPropertyOverrides<T> = Partial<Pick<T, PropertyKeys<T>>>;
 
 /**
  * A utility type to extract the methods of a signal store and convert them to mocks.
@@ -56,6 +65,18 @@ export type MockMethodOverrides<T> = Partial<{
     ? (...args: A) => R
     : never;
 }>;
+
+type SignalStoreMockOptions<T> = {
+  overrideSelectors?: MockSelectorOverrides<T>;
+  overrideProperties?: MockPropertyOverrides<T>;
+  overrideMethods?: MockMethodOverrides<T>;
+  providers?: Array<
+    | { provide: unknown; useFactory: (...args: unknown[]) => unknown }
+    | InjectionToken<unknown>
+  >;
+  withoutInitialValues?: boolean;
+  methodMockFactory?: MethodMockFactory;
+};
 
 /**
  * createSignalStoreMock
@@ -74,16 +95,17 @@ export type MockMethodOverrides<T> = Partial<{
  *    expose a read-only DeepSignal as how the real store would.
  *    This keeps dependency tracking so updates propagate.
  * 7. Attaches method overrides (overrideMethods) as supplied mock instances to mock the withMethods functions.
- * 8. Auto-mocks any remaining functions (that are not signals).
+ * 8. Copies plain properties from the store and applies property overrides.
+ * 9. Auto-mocks any remaining functions (that are not signals).
  *    - Uses the `methodMockFactory` option if provided (e.g. `() => vi.fn()`).
  *    - Otherwise detects availability of (in order of priority) vi.fn() (Vitest with `globals: true`), jest.fn() or jasmine.createSpy().
  *    - If none is available, creates a no-op stub: () => {}.
- * 9. Returns the composite object typed as MockSignalStore<T> (original instance shape minus STATE_SOURCE).
- * 10. Supports additional providers to be injected in the withState factory function in case the withState is resolved
+ * 10. Returns the composite object typed as MockSignalStore<T> (original instance shape minus STATE_SOURCE).
+ * 11. Supports additional providers to be injected in the withState factory function in case the withState is resolved
  *     with an injected factory function. You can use the InjectionToken directly or a provider with the useFactory.
- * 11. Mocks ApplicationRef to return the mocked Injector so that withRootGuard assumes the store is provided in root.
- * 12. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
- * 13. Supports a `withoutInitialValues` option to skip calling the store constructor entirely (in case the mocked dependencies are causing issues).
+ * 12. Mocks ApplicationRef to return the mocked Injector so that withRootGuard assumes the store is provided in root.
+ * 13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
+ * 14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method (including unoverridden properties, since they cannot be distinguished from methods without running the constructor).
  *
  * Why deepComputed?
  * - It returns a DeepSignal just like the real SignalStore.
@@ -91,7 +113,8 @@ export type MockMethodOverrides<T> = Partial<{
  *   the deep signal; tests can still mutate underlying signals directly.
  *
  * Typing details:
- * - MockSelectorOverrides<T>: only non-method keys (selectors/state slices). Use `deepComputed` for complex objects.
+ * - MockSelectorOverrides<T>: signal-valued keys (selectors/state slices). Use `deepComputed` for complex objects.
+ * - MockPropertyOverrides<T>: plain, non-signal and non-method properties, including values from `withProps`.
  * - MockMethodOverrides<T>: only method keys, each replaced by a provided jasmine, jest or vitest mock.
  *
  * **Important Limitations:**
@@ -168,23 +191,14 @@ export type MockMethodOverrides<T> = Partial<{
  *
  * @typeParam T - The constructor type of the store being mocked.
  * @param storeConstructor The concrete SignalStore class to mock.
- * @param overrides Optional selector and/or method and/or providers overrides.
+ * @param overrides Optional selector, property, method, and/or provider overrides.
  * @returns A mock store object mirroring the public API (minus STATE_SOURCE).
  */
 export function createSignalStoreMock<
-  T extends new (...args: unknown[]) => any
+  T extends new (...args: unknown[]) => any,
 >(
   storeConstructor: T,
-  overrides?: {
-    overrideSelectors?: MockSelectorOverrides<MockSignalStore<T>>;
-    overrideMethods?: MockMethodOverrides<MockSignalStore<T>>;
-    providers?: Array<
-      | { provide: unknown; useFactory: (...args: unknown[]) => unknown }
-      | InjectionToken<unknown>
-    >;
-    withoutInitialValues?: boolean;
-    methodMockFactory?: MethodMockFactory;
-  }
+  overrides?: SignalStoreMockOptions<MockSignalStore<T>>,
 ): MockSignalStore<T> {
   const methodMockFactory = overrides?.methodMockFactory;
   let tempInstance: any;
@@ -219,6 +233,13 @@ export function createSignalStoreMock<
       });
     }
 
+    const overrideProperties = overrides?.overrideProperties;
+    for (const key in overrideProperties) {
+      Object.defineProperty(tempInstance, key, {
+        value: overrideProperties[key as keyof typeof overrideProperties],
+      });
+    }
+
     return tempInstance as MockSignalStore<T>;
   }
 
@@ -243,7 +264,7 @@ export function createSignalStoreMock<
       const factory = prov?.factory;
       if (typeof factory !== 'function') {
         throw new Error(
-          `Cannot use InjectionToken without factory in createSignalStoreMock: ${providerEntry.toString()}`
+          `Cannot use InjectionToken without factory in createSignalStoreMock: ${providerEntry.toString()}`,
         );
       }
       providerMap.set(providerEntry, {
@@ -280,7 +301,7 @@ export function createSignalStoreMock<
   const initialState = getState(tempInstance);
   const signalifiedState = {};
   for (const key of Object.keys(
-    initialState
+    initialState,
   ) as (keyof typeof initialState)[]) {
     Object.defineProperty(signalifiedState, key, {
       value: signal(initialState[key]),
@@ -291,7 +312,7 @@ export function createSignalStoreMock<
 
   // Add computed selectors (signals) not present in initialState
   for (const key of Object.keys(
-    tempInstance
+    tempInstance,
   ) as (keyof typeof tempInstance)[]) {
     const value = tempInstance[key];
     if (isSignal(value) && !(key in signalifiedState)) {
@@ -320,7 +341,7 @@ export function createSignalStoreMock<
   const deepSignal = deepComputed(() => {
     const unwrapped = {};
     for (const key of Object.keys(
-      stateWithOverrides
+      stateWithOverrides,
     ) as (keyof typeof stateWithOverrides)[]) {
       Object.defineProperty(unwrapped, key, {
         value: (stateWithOverrides[key] as Signal<unknown>)(),
@@ -332,6 +353,7 @@ export function createSignalStoreMock<
   });
 
   const overrideMethods = overrides?.overrideMethods;
+  const overrideProperties = overrides?.overrideProperties;
 
   for (const key in tempInstance) {
     const value = tempInstance[key];
@@ -343,6 +365,15 @@ export function createSignalStoreMock<
     } else if (typeof value === 'function' && !isSignal(value)) {
       Object.defineProperty(deepSignal, key, {
         value: createMethodMock(key, methodMockFactory),
+        writable: true,
+        enumerable: true,
+      });
+    } else if (!isSignal(value)) {
+      Object.defineProperty(deepSignal, key, {
+        value:
+          overrideProperties && key in overrideProperties
+            ? overrideProperties[key as keyof typeof overrideProperties]
+            : value,
         writable: true,
         enumerable: true,
       });
@@ -362,7 +393,7 @@ type TestRunnerGlobals = {
 
 function createMethodMock(
   key: string,
-  methodMockFactory?: MethodMockFactory
+  methodMockFactory?: MethodMockFactory,
 ): AnyFn {
   if (methodMockFactory) {
     return methodMockFactory(key);
