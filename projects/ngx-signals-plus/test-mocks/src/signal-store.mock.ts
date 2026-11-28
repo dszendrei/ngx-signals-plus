@@ -28,6 +28,20 @@ export type MockSignalStore<T extends new (...args: unknown[]) => unknown> =
 type AnyFn = (...args: any[]) => unknown;
 
 /**
+ * Keys probed by promises, serializers, test runners and frameworks to detect special objects.
+ * The withoutInitialValues Proxy must not auto-mock them, otherwise e.g. the mock would be
+ * treated as a thenable (awaiting it would never resolve) or as a custom equality matcher.
+ */
+const IGNORED_PROBE_KEYS: ReadonlySet<string> = new Set([
+  'then',
+  'toJSON',
+  'asymmetricMatch',
+  'jasmineToString',
+  '$$typeof',
+  'nodeType',
+]);
+
+/**
  * A factory creating the mock for a non-overridden store method, e.g. `() => vi.fn()`.
  * Receives the name of the mocked method.
  */
@@ -105,7 +119,7 @@ type SignalStoreMockOptions<T> = {
  *     with an injected factory function. You can use the InjectionToken directly or a provider with the useFactory.
  * 12. Mocks ApplicationRef to return the mocked Injector so that withRootGuard assumes the store is provided in root.
  * 13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
- * 14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method (including unoverridden properties, since they cannot be distinguished from methods without running the constructor).
+ * 14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method (including unoverridden properties, since they cannot be distinguished from methods without running the constructor). Symbols and well-known probe keys (e.g. `then`, `toJSON`, `asymmetricMatch`) are not auto-mocked, so the mock is not mistaken for a promise or a matcher.
  *
  * Why deepComputed?
  * - It returns a DeepSignal just like the real SignalStore.
@@ -204,43 +218,28 @@ export function createSignalStoreMock<
   let tempInstance: any;
 
   if (overrides?.withoutInitialValues) {
-    const mock: any = {};
+    const mock: any = Object.assign(
+      {},
+      overrides.overrideSelectors,
+      overrides.overrideMethods,
+      overrides.overrideProperties,
+    );
 
-    tempInstance = new Proxy(mock, {
+    return new Proxy(mock, {
       get(target, prop: string | symbol) {
         if (!(prop in target)) {
-          target[prop] = createMethodMock(String(prop), methodMockFactory);
+          if (typeof prop === 'symbol' || IGNORED_PROBE_KEYS.has(prop)) {
+            return undefined;
+          }
+          target[prop] = createMethodMock(prop, methodMockFactory);
         }
         return target[prop];
       },
-      set(target, prop: string, value) {
+      set(target, prop: string | symbol, value) {
         target[prop] = value;
         return true;
       },
-    });
-
-    const overrideSelectors = overrides?.overrideSelectors;
-    for (const key in overrideSelectors) {
-      Object.defineProperty(tempInstance, key, {
-        value: overrideSelectors[key as keyof typeof overrideSelectors],
-      });
-    }
-
-    const overrideMethods = overrides?.overrideMethods;
-    for (const key in overrideMethods) {
-      Object.defineProperty(tempInstance, key, {
-        value: overrideMethods[key as keyof typeof overrideMethods],
-      });
-    }
-
-    const overrideProperties = overrides?.overrideProperties;
-    for (const key in overrideProperties) {
-      Object.defineProperty(tempInstance, key, {
-        value: overrideProperties[key as keyof typeof overrideProperties],
-      });
-    }
-
-    return tempInstance as MockSignalStore<T>;
+    }) as MockSignalStore<T>;
   }
 
   @NgModule()
@@ -361,6 +360,8 @@ export function createSignalStoreMock<
     if (overrideMethods && key in overrideMethods) {
       Object.defineProperty(deepSignal, key, {
         value: overrideMethods[key as keyof typeof overrideMethods],
+        writable: true,
+        enumerable: true,
       });
     } else if (typeof value === 'function' && !isSignal(value)) {
       Object.defineProperty(deepSignal, key, {

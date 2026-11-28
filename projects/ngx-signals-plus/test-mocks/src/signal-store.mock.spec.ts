@@ -287,19 +287,31 @@ describe('createSignalStoreMock', () => {
     execTest(true);
   });
 
-  it('should pass symbol property names as strings to the methodMockFactory', () => {
+  it('should not auto-mock symbols and probe keys without initial values', async () => {
     const methodMockFactory = jasmine
       .createSpy('methodMockFactory')
       .and.callFake(() => () => {});
 
     const mock = createSignalStoreMock(exampleStore, {
-      providers: [INJECTED_STATE],
       withoutInitialValues: true,
       methodMockFactory,
     });
-    Reflect.get(mock, Symbol.iterator);
+    const record = mock as unknown as Record<PropertyKey, unknown>;
 
-    expect(methodMockFactory).toHaveBeenCalledWith('Symbol(Symbol.iterator)');
+    expect(record[Symbol.iterator]).toBeUndefined();
+    for (const key of [
+      'then',
+      'toJSON',
+      'asymmetricMatch',
+      'jasmineToString',
+      '$$typeof',
+      'nodeType',
+    ]) {
+      expect(record[key]).withContext(key).toBeUndefined();
+    }
+    expect(methodMockFactory).not.toHaveBeenCalled();
+    expect(await Promise.resolve(mock)).toBe(mock);
+    expect(JSON.stringify(mock)).toBe('{}');
   });
 
   // local setup is using jasmine for tests
@@ -485,10 +497,31 @@ describe('createSignalStoreMock', () => {
       expect(entity).toEqual({ id: 2, name: 'Entity2' });
       mock.removeEntity(2);
       expect(removedEntityId).toBe(2);
+
+      const reassignedIncrement = jasmine.createSpy('reassignedIncrement');
+      mock.increment = reassignedIncrement;
+      mock.increment();
+      expect(mock.increment).toBe(reassignedIncrement);
+      expect(incrementCalls).toBe(1);
     };
 
     execTest(false);
     execTest(true);
+  });
+
+  it('should expose overrides as enumerable members without initial values', () => {
+    const increment = jasmine.createSpy('increment');
+    const count = signal(3);
+
+    const mock = createSignalStoreMock(exampleStore, {
+      withoutInitialValues: true,
+      overrideMethods: { increment },
+      overrideSelectors: { count },
+    });
+
+    expect({ ...mock }).toEqual(
+      jasmine.objectContaining({ increment, count }),
+    );
   });
 
   it('should reflect signal updates after resubscription-like reads', () => {

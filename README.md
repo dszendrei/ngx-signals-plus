@@ -155,7 +155,7 @@ What it does:
 11. Supports additional providers to be injected in the withState factory function in case the withState is resolved with an injected factory function. You can use the InjectionToken directly or a provider with the useFactory.
 12. Mocks ApplicationRef to return the mocked Injector so that `withRootGuard` assumes the store is provided in root.
 13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
-14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method.
+14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method. Symbols and well-known probe keys (e.g. `then`, `toJSON`, `asymmetricMatch`) are not auto-mocked, so the mock is not mistaken for a promise or a matcher.
 
 Why deepComputed?
 

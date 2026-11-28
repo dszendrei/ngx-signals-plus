@@ -16,6 +16,9 @@ overrides are still applied; any other accessed member is lazily auto-mocked as
 a method. Since properties cannot be distinguished from methods without running
 the constructor, this also applies to unoverridden properties, so provide every
 property your test uses via `overrideProperties`.
+Symbols and well-known probe keys (e.g. `then`, `toJSON`,
+`asymmetricMatch`) are not auto-mocked, so the mock is not mistaken for a promise
+or a matcher.
 
 ```ts
 import { signalStore, withProps } from '@ngrx/signals';
