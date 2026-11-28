@@ -50,3 +50,12 @@ const strictStore = createSignalStoreMock(MyStore, {
 
 strictStore.title; // throws: "title" was accessed but not overridden
 ```
+
+To set `unknownMembers` or `methodMockFactory` for the whole test project, call
+`configureSignalStoreMock` once in a test setup file. Options passed to
+`createSignalStoreMock` take precedence, and `resetSignalStoreMockConfig`
+removes the defaults.
+
+```ts
+configureSignalStoreMock({ unknownMembers: 'throw' });
+```

@@ -80,15 +80,10 @@ export type MockMethodOverrides<T> = Partial<{
     : never;
 }>;
 
-type SignalStoreMockOptions<T> = {
-  overrideSelectors?: MockSelectorOverrides<T>;
-  overrideProperties?: MockPropertyOverrides<T>;
-  overrideMethods?: MockMethodOverrides<T>;
-  providers?: Array<
-    | { provide: unknown; useFactory: (...args: unknown[]) => unknown }
-    | InjectionToken<unknown>
-  >;
-  withoutInitialValues?: boolean;
+/**
+ * Defaults for createSignalStoreMock, settable for a whole test project via configureSignalStoreMock.
+ */
+export type SignalStoreMockConfig = {
   /**
    * How members that are not explicitly overridden behave when `withoutInitialValues` is true.
    * - `'mock'` (default): lazily auto-mocked as methods.
@@ -100,6 +95,35 @@ type SignalStoreMockOptions<T> = {
   unknownMembers?: 'mock' | 'undefined' | 'throw';
   methodMockFactory?: MethodMockFactory;
 };
+
+type SignalStoreMockOptions<T> = SignalStoreMockConfig & {
+  overrideSelectors?: MockSelectorOverrides<T>;
+  overrideProperties?: MockPropertyOverrides<T>;
+  overrideMethods?: MockMethodOverrides<T>;
+  providers?: Array<
+    | { provide: unknown; useFactory: (...args: unknown[]) => unknown }
+    | InjectionToken<unknown>
+  >;
+  withoutInitialValues?: boolean;
+};
+
+let globalConfig: SignalStoreMockConfig = {};
+
+/**
+ * Sets defaults for every subsequent createSignalStoreMock call, e.g. once in a test setup file
+ * (Vitest `setupFiles`, Jest `setupFilesAfterEnv`, or the Karma test entry).
+ * Merges with previously configured values. Options passed to createSignalStoreMock take precedence.
+ */
+export function configureSignalStoreMock(config: SignalStoreMockConfig): void {
+  globalConfig = { ...globalConfig, ...config };
+}
+
+/**
+ * Removes all defaults set via configureSignalStoreMock.
+ */
+export function resetSignalStoreMockConfig(): void {
+  globalConfig = {};
+}
 
 /**
  * createSignalStoreMock
@@ -130,6 +154,8 @@ type SignalStoreMockOptions<T> = {
  * 13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
  * 14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method (including unoverridden properties, since they cannot be distinguished from methods without running the constructor). Symbols and well-known probe keys (e.g. `then`, `toJSON`, `asymmetricMatch`) are not auto-mocked, so the mock is not mistaken for a promise or a matcher.
  *     The `unknownMembers` option (`'mock'` by default, `'undefined'` or `'throw'`) controls how unoverridden members behave in this mode.
+ * 15. Supports project-wide defaults for `unknownMembers` and `methodMockFactory` via `configureSignalStoreMock` (e.g. in a test setup file).
+ *     Options passed to createSignalStoreMock take precedence; `resetSignalStoreMockConfig` removes the defaults.
  *
  * Why deepComputed?
  * - It returns a DeepSignal just like the real SignalStore.
@@ -224,7 +250,8 @@ export function createSignalStoreMock<
   storeConstructor: T,
   overrides?: SignalStoreMockOptions<MockSignalStore<T>>,
 ): MockSignalStore<T> {
-  const methodMockFactory = overrides?.methodMockFactory;
+  const methodMockFactory =
+    overrides?.methodMockFactory ?? globalConfig.methodMockFactory;
   let tempInstance: any;
 
   if (overrides?.withoutInitialValues) {
@@ -235,7 +262,8 @@ export function createSignalStoreMock<
       overrides.overrideProperties,
     );
 
-    const unknownMembers = overrides.unknownMembers ?? 'mock';
+    const unknownMembers =
+      overrides.unknownMembers ?? globalConfig.unknownMembers ?? 'mock';
 
     return new Proxy(mock, {
       get(target, prop: string | symbol) {

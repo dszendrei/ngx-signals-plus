@@ -157,6 +157,7 @@ What it does:
 13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
 14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method. Symbols and well-known probe keys (e.g. `then`, `toJSON`, `asymmetricMatch`) are not auto-mocked, so the mock is not mistaken for a promise or a matcher.
     - Use the `unknownMembers` option to choose how unoverridden members behave in this mode: `'mock'` (default) auto-mocks them, `'undefined'` leaves them `undefined` and `'throw'` throws an error naming the missing member.
+15. Supports project-wide defaults for `unknownMembers` and `methodMockFactory` via `configureSignalStoreMock` (see below). Options passed to `createSignalStoreMock` take precedence.
 
 Why deepComputed?
 
@@ -253,6 +254,21 @@ const store = createSignalStoreMock(MyStore, {
 
 store.update();
 expect(store.update).toHaveBeenCalled();
+```
+
+Project-wide defaults:
+
+Call `configureSignalStoreMock` once in a test setup file (e.g. Vitest `setupFiles`, Jest `setupFilesAfterEnv` or the Karma test entry) to set defaults for every mock in the project. Calls merge with previously configured values, options passed to `createSignalStoreMock` take precedence, and `resetSignalStoreMockConfig` removes all defaults.
+
+```ts
+// test-setup.ts
+import { vi } from "vitest";
+import { configureSignalStoreMock } from "ngx-signals-plus/test-mocks";
+
+configureSignalStoreMock({
+  methodMockFactory: () => vi.fn(),
+  unknownMembers: "throw",
+});
 ```
 
 ### withOptionalHooks:

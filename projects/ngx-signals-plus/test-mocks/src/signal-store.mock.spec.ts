@@ -20,7 +20,9 @@ import {
   MockPropertyOverrides,
   MockSelectorOverrides,
   MockSignalStore,
+  configureSignalStoreMock,
   createSignalStoreMock,
+  resetSignalStoreMockConfig,
 } from './signal-store.mock';
 import { TestBed } from '@angular/core/testing';
 import {
@@ -90,7 +92,10 @@ describe('createSignalStoreMock', () => {
     exampleStore = createSignalStore();
   });
 
-  afterEach(resetTestRunnerGlobals);
+  afterEach(() => {
+    resetTestRunnerGlobals();
+    resetSignalStoreMockConfig();
+  });
 
   it('should expose same selector and method keys (minus STATE_SOURCE symbol)', () => {
     const mock = createSignalStoreMock(exampleStore, {
@@ -285,6 +290,42 @@ describe('createSignalStoreMock', () => {
 
     execTest(false);
     execTest(true);
+  });
+
+  it('should apply globally configured defaults with per-call precedence', () => {
+    const globalFactory = jasmine
+      .createSpy('globalFactory')
+      .and.callFake(() => () => {});
+    configureSignalStoreMock({ methodMockFactory: globalFactory });
+    configureSignalStoreMock({ unknownMembers: 'throw' });
+
+    const initialized = createSignalStoreMock(exampleStore, {
+      providers: [INJECTED_STATE],
+    });
+    expect(globalFactory).toHaveBeenCalledWith('setStatus');
+    expect(typeof initialized.setStatus).toBe('function');
+
+    const throwing = createSignalStoreMock(exampleStore, {
+      withoutInitialValues: true,
+    });
+    expect(() => throwing.setStatus).toThrowError(/"setStatus"/);
+
+    const callFactory = jasmine
+      .createSpy('callFactory')
+      .and.callFake(() => () => {});
+    const perCall = createSignalStoreMock(exampleStore, {
+      withoutInitialValues: true,
+      unknownMembers: 'mock',
+      methodMockFactory: callFactory,
+    });
+    perCall.setStatus('loading');
+    expect(callFactory).toHaveBeenCalledWith('setStatus');
+
+    resetSignalStoreMockConfig();
+    expect(
+      createSignalStoreMock(exampleStore, { withoutInitialValues: true })
+        .setStatus,
+    ).toEqual(jasmine.any(Function));
   });
 
   it('should apply the unknownMembers strategy without initial values', () => {
