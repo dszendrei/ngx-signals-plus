@@ -287,6 +287,37 @@ describe('createSignalStoreMock', () => {
     execTest(true);
   });
 
+  it('should apply the unknownMembers strategy without initial values', () => {
+    const increment = jasmine.createSpy('increment');
+    const methodMockFactory = jasmine
+      .createSpy('methodMockFactory')
+      .and.callFake(() => () => {});
+
+    const undefinedMock = createSignalStoreMock(exampleStore, {
+      withoutInitialValues: true,
+      unknownMembers: 'undefined',
+      overrideMethods: { increment },
+      methodMockFactory,
+    });
+    expect(undefinedMock.increment).toBe(increment);
+    expect(undefinedMock.setStatus).toBeUndefined();
+    expect(undefinedMock.anObservable).toBeUndefined();
+    expect(methodMockFactory).not.toHaveBeenCalled();
+
+    const throwingMock = createSignalStoreMock(exampleStore, {
+      withoutInitialValues: true,
+      unknownMembers: 'throw',
+      overrideMethods: { increment },
+    });
+    const record = throwingMock as unknown as Record<string, unknown>;
+    expect(throwingMock.increment).toBe(increment);
+    expect(record['then']).toBeUndefined();
+    expect(record['ngOnDestroy']).toBeUndefined();
+    expect(() => throwingMock.anObservable).toThrowError(
+      /"anObservable" was accessed but not overridden/,
+    );
+  });
+
   it('should not auto-mock symbols and probe keys without initial values', async () => {
     const methodMockFactory = jasmine
       .createSpy('methodMockFactory')

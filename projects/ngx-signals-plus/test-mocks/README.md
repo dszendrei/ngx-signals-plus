@@ -35,3 +35,18 @@ const store = createSignalStoreMock(MyStore, {
 store.label; // 'test label'
 store.title; // an auto-generated method mock, as it was not overridden
 ```
+
+Use `unknownMembers` to change how unoverridden members behave in this mode:
+`'mock'` (default) auto-mocks them as described above, `'undefined'` leaves them
+`undefined`, and `'throw'` throws an error naming the missing member, which
+helps spot members a test forgot to override.
+
+```ts
+const strictStore = createSignalStoreMock(MyStore, {
+  withoutInitialValues: true,
+  unknownMembers: 'throw',
+  overrideProperties: { label: 'test label' },
+});
+
+strictStore.title; // throws: "title" was accessed but not overridden
+```

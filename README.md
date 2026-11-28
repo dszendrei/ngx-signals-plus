@@ -156,6 +156,7 @@ What it does:
 12. Mocks ApplicationRef to return the mocked Injector so that `withRootGuard` assumes the store is provided in root.
 13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
 14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method. Symbols and well-known probe keys (e.g. `then`, `toJSON`, `asymmetricMatch`) are not auto-mocked, so the mock is not mistaken for a promise or a matcher.
+    - Use the `unknownMembers` option to choose how unoverridden members behave in this mode: `'mock'` (default) auto-mocks them, `'undefined'` leaves them `undefined` and `'throw'` throws an error naming the missing member.
 
 Why deepComputed?
 

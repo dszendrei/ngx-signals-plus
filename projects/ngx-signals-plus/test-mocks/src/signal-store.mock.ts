@@ -89,6 +89,15 @@ type SignalStoreMockOptions<T> = {
     | InjectionToken<unknown>
   >;
   withoutInitialValues?: boolean;
+  /**
+   * How members that are not explicitly overridden behave when `withoutInitialValues` is true.
+   * - `'mock'` (default): lazily auto-mocked as methods.
+   * - `'undefined'`: evaluate to `undefined`.
+   * - `'throw'`: accessing them throws an error naming the missing member.
+   *
+   * Has no effect when the store is initialized.
+   */
+  unknownMembers?: 'mock' | 'undefined' | 'throw';
   methodMockFactory?: MethodMockFactory;
 };
 
@@ -120,6 +129,7 @@ type SignalStoreMockOptions<T> = {
  * 12. Mocks ApplicationRef to return the mocked Injector so that withRootGuard assumes the store is provided in root.
  * 13. Supports auto-disabling lifecycle hooks when combined with the `withOptionalHooks` feature in the store definition.
  * 14. Supports a `withoutInitialValues` option to skip the store constructor and feature factories entirely. In this mode, injected dependencies are not resolved, explicit overrides are applied, and any other accessed member is lazily auto-mocked as a method (including unoverridden properties, since they cannot be distinguished from methods without running the constructor). Symbols and well-known probe keys (e.g. `then`, `toJSON`, `asymmetricMatch`) are not auto-mocked, so the mock is not mistaken for a promise or a matcher.
+ *     The `unknownMembers` option (`'mock'` by default, `'undefined'` or `'throw'`) controls how unoverridden members behave in this mode.
  *
  * Why deepComputed?
  * - It returns a DeepSignal just like the real SignalStore.
@@ -225,15 +235,32 @@ export function createSignalStoreMock<
       overrides.overrideProperties,
     );
 
+    const unknownMembers = overrides.unknownMembers ?? 'mock';
+
     return new Proxy(mock, {
       get(target, prop: string | symbol) {
-        if (!(prop in target)) {
-          if (typeof prop === 'symbol' || IGNORED_PROBE_KEYS.has(prop)) {
-            return undefined;
-          }
-          target[prop] = createMethodMock(prop, methodMockFactory);
+        if (prop in target) {
+          return target[prop];
         }
-        return target[prop];
+        if (typeof prop === 'symbol' || IGNORED_PROBE_KEYS.has(prop)) {
+          return undefined;
+        }
+        switch (unknownMembers) {
+          case 'undefined':
+            return undefined;
+          case 'throw':
+            // Probed by Angular's injector on factory-provided values; stores never define it.
+            if (prop === 'ngOnDestroy') {
+              return undefined;
+            }
+            throw new Error(
+              `createSignalStoreMock: "${prop}" was accessed but not overridden. ` +
+                `Provide it via overrideSelectors, overrideMethods or overrideProperties ` +
+                `(withoutInitialValues is true and unknownMembers is 'throw').`,
+            );
+          default:
+            return (target[prop] = createMethodMock(prop, methodMockFactory));
+        }
       },
       set(target, prop: string | symbol, value) {
         target[prop] = value;
